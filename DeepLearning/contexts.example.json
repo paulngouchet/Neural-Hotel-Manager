@@ -1,0 +1,5 @@
+{"contexts": [
+  {"tag": "greeting", "patterns": ["Hi", "Hello", "Good morning"], "responses": ["Welcome to the hotel"]},
+  {"tag": "price", "patterns": ["How much is a room?", "What is the price of a room?"], "responses": ["A room is 100 dollars a night"]},
+  {"tag": "goodbye", "patterns": ["Bye", "See you later"], "responses": ["Have a good day"]}
+]}

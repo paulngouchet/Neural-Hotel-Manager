@@ -1,12 +1,20 @@
 # things we need for NLP
-import nltk
 import numpy as np
-import tensorflow as tf
+# This code is for tensorflow 1, this gives the same functions with tensorflow 2
+import tensorflow.compat.v1 as tf
+tf.disable_v2_behavior()
+import os
 import random
 import json
 from nltk.stem.lancaster import LancasterStemmer
+from nltk.tokenize import NLTKWordTokenizer
+
+# Number of passes on all the questions
+STEPS = int(os.environ.get('TRAINING_STEPS', '150000'))
 
 stemmer = LancasterStemmer()
+# Cuts a sentence in words. nltk.word_tokenize does the same but it needs a download
+tokenizer = NLTKWordTokenizer()
 with open('contexts.json') as json_data:
     contexts = json.load(json_data)
 
@@ -19,7 +27,7 @@ ignore_words = ['?']
 for intent in contexts['contexts']:
     for pattern in intent['patterns']:
         # tokenize each word in the sentence
-        w = nltk.word_tokenize(pattern)
+        w = tokenizer.tokenize(pattern)
         print(w)
         # add to our words list
         words.extend(w)
@@ -61,7 +69,8 @@ for doc in documents:
 
 # shuffle our features and turn into np.array
 random.shuffle(training)
-training = np.array(training)
+# The bag and the tag do not have the same size, numpy needs dtype=object to accept it
+training = np.array(training, dtype=object)
 # create train and test lists
 train_x = list(training[:,0])
 train_y = list(training[:,1])
@@ -96,25 +105,25 @@ cost = tf.reduce_mean(
   )
 )
 train_op = tf.train.GradientDescentOptimizer(0.1).minimize(cost) # Building an optimizer
-predict_op = tf.nn.sigmoid(logits, name="output")
+# softmax like in the cost, so the scores of the tags add up to 1
+predict_op = tf.nn.softmax(logits, name="output")
 sess = tf.Session()
 init = tf.global_variables_initializer()
 sess.run(init)
 
-for i in range(150000):
+for i in range(STEPS):
     sess.run(train_op, feed_dict={tfX: train_x, tfY: train_y})
-    pred = sess.run(predict_op, feed_dict={tfX: train_x})
-    if i % 100 == 0:                               #This is just for testing purpose don't worry about it
-        print(float(i)/150000)
-        #print("The predicted value is ")
-        #print(pred)
-        #print("label is ")
-        #print(Y)
-        #print("Accuracy:", np.mean(Y == pred))
+    if i % 1000 == 0:                               #This is just for testing purpose don't worry about it
+        print(float(i)/STEPS, "cost", sess.run(cost, feed_dict={tfX: train_x, tfY: train_y}))
+
+# On the questions of the training. There are no other ones, so this says nothing about new questions
+pred = sess.run(predict_op, feed_dict={tfX: train_x})
+print("Accuracy on the training questions:", np.mean(np.argmax(pred, axis=1) == np.argmax(train_y, axis=1)))
 
 saver = tf.train.Saver()
 save_path = saver.save(sess, "saved_chatbot.ckpt")
 print("Model saved to %s" % save_path)
 # save all of our data structures
-import pickle
-pickle.dump( {'words':words, 'classes':classes, 'train_x':train_x, 'train_y':train_y}, open( "training_data", "wb" ) )
+# json and not pickle, because opening a pickle file can run code
+with open( "training_data.json", "w" ) as data_file:
+    json.dump( {'words':words, 'classes':classes}, data_file )

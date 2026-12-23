@@ -1,23 +1,24 @@
 # things we need for NLP
-import nltk
-import pickle
-import sys
 import os
 import numpy as np
-import tensorflow as tf
+# Must be set before the import of tensorflow to hide its messages
+os.environ['TF_CPP_MIN_LOG_LEVEL']='2'
+# This code is for tensorflow 1, this gives the same functions with tensorflow 2
+import tensorflow.compat.v1 as tf
+tf.disable_v2_behavior()
 import random
 # import our chat-bot contexts file
 import json
 from nltk.stem.lancaster import LancasterStemmer
+from nltk.tokenize import NLTKWordTokenizer
 
 stemmer = LancasterStemmer()
-os.environ['TF_CPP_MIN_LOG_LEVEL']='2'
+tokenizer = NLTKWordTokenizer() # the same as in model.py
 # restore all of our data structures
-data = pickle.load( open("training_data", "rb" ) )
+with open("training_data.json") as data_file:
+    data = json.load( data_file )
 words = data['words']
 classes = data['classes']
-train_x = data['train_x']
-train_y = data['train_y']
 # things we need for Tensorflow
 
 with open("contexts.json") as json_data:
@@ -32,7 +33,7 @@ predict_op = sess.graph.get_tensor_by_name("output:0")
 #print('checkpoint')
 def clean_up_sentence(sentence):
     # tokenize the pattern
-    sentence_words = nltk.word_tokenize(sentence)
+    sentence_words = tokenizer.tokenize(sentence)
     # stem each word
     sentence_words = [stemmer.stem(word.lower()) for word in sentence_words]
     return sentence_words
@@ -52,11 +53,16 @@ def bow(sentence, words, show_details=False):
                     print ("found in bag: %s" % w)
     return(np.array(bag))
 
-ERROR_THRESHOLD = 0.25
+# The scores add up to 1. Above 0.5 a tag is more likely than all the others together
+ERROR_THRESHOLD = 0.5
 def classify(sentence):
     # generate probabilities from the model
     #results = model.predict([bow(sentence, words)])[0]
-    results = sess.run(predict_op, feed_dict= {data_in:[bow(sentence, words)]})[0]
+    bag = bow(sentence, words)
+    # No known word, the network would answer anyway
+    if not bag.any():
+        return []
+    results = sess.run(predict_op, feed_dict= {data_in:[bag]})[0]
     # filter out predictions below a threshold
     results = [[i,r] for i,r in enumerate(results) if r>ERROR_THRESHOLD]
     # sort by strength of probability
@@ -86,10 +92,16 @@ def response(sentence, userID='123', show_details=False):
                     return 1
             results.pop(0)
 
-question = input("Hodor! Welcome! You can ask me any question about the hotel. Just enter 'bye' when you want to leave.\n\n")
+    # No tag was good enough, the bot was printing nothing
+    print("Sorry, i did not understand. Can you ask it in another way?")
 
-while question != 'bye':
-    response(question)
-    question = input()
+if __name__ == '__main__':
+    question = input("Hodor! Welcome! You can ask me any question about the hotel. Just enter 'bye' when you want to leave.\n\n")
 
-print(random.choice(contexts['contexts'][1]['responses']))
+    while question != 'bye':
+        response(question)
+        question = input()
+
+    # The tag goodbye can be anywhere in the file
+    goodbye = [i for i in contexts['contexts'] if i['tag'] == 'goodbye']
+    print(random.choice(goodbye[0]['responses']) if goodbye else "Bye!")
