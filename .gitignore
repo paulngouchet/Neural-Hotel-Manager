@@ -1,0 +1,5 @@
+__pycache__/
+# Made by model.py
+DeepLearning/checkpoint
+DeepLearning/saved_chatbot.ckpt*
+DeepLearning/training_data.json

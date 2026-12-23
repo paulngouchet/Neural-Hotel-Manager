@@ -1,0 +1,4 @@
+# Python 3.12
+tensorflow==2.22.1
+nltk==3.10.4
+numpy==2.5.5
